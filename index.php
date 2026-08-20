@@ -1,10 +1,119 @@
 <?php
 
-include "infra/conexao.php";
+$host = "localhost";
+$user = "root";
+$password = "";
+$database = "crud_aula";
 
-$sql = "SELECT id, nome, email FROM usuarios ORDER BY id";
+$conn = new mysqli($host, $user, $password, $database);
+
+if ($conn->connect_error) {
+    die("Erro na conexão: " . $conn->connect_error);
+}
+
+// CADASTRAR
+if (isset($_POST['cadastrar'])) {
+    $nome = $_POST['nome'] ?? "";
+    $email = $_POST['email'] ?? "";
+
+    if ($nome === "" || $email === "") {
+        die("Nome e e-mail são obrigatórios.");
+    }
+
+    $sql = "INSERT INTO usuarios (nome, email) VALUES (?, ?)";
+    $stmt = $conn->prepare($sql);
+
+    if ($stmt === false) {
+        die("Erro ao preparar a query: " . $conn->error);
+    }
+
+    $stmt->bind_param("ss", $nome, $email);
+    $stmt->execute();
+
+    header("Location: index.php");
+    exit;
+}
+
+// EXCLUIR
+if (isset($_GET['excluir'])) {
+    $id = $_GET['excluir'] ?? null;
+
+    if ($id === null) {
+        die("ID não informado.");
+    }
+
+    $sql = "DELETE FROM usuarios WHERE id = ?";
+    $stmt = $conn->prepare($sql);
+
+    if ($stmt === false) {
+        die("Erro ao preparar a query: " . $conn->error);
+    }
+
+    $stmt->bind_param("i", $id);
+    $stmt->execute();
+
+    header("Location: index.php");
+    exit;
+}
+
+// EDITAR
+if (isset($_POST['editar'])) {
+    $id = $_POST['id'] ?? null;
+    $nome = $_POST['nome'] ?? "";
+    $email = $_POST['email'] ?? "";
+
+    if ($id === null || $nome === "" || $email === "") {
+        die("Todos os dados são obrigatórios.");
+    }
+
+    $sql = "UPDATE usuarios SET nome = ?, email = ? WHERE id = ?";
+    $stmt = $conn->prepare($sql);
+
+    if ($stmt === false) {
+        die("Erro ao preparar a query: " . $conn->error);
+    }
+
+    $stmt->bind_param("ssi", $nome, $email, $id);
+    $stmt->execute();
+
+    header("Location: index.php");
+    exit;
+}
+
+// BUSCAR USUARIOS
+$sql = "SELECT id, nome, email FROM usuarios ORDER BY id DESC";
 $resultado = $conn->query($sql);
 
+if ($resultado === false) {
+    die("Erro ao consultar usuários: " . $conn->error);
+}
+
+// EDITAR USUARIO
+$usuarioEditar = null;
+if (isset($_GET['editar'])) {
+    $idEditar = $_GET['editar'] ?? null;
+
+    if ($idEditar === null) {
+        die("ID do usuário não informado.");
+    }
+
+    $sqlEditar = "SELECT id, nome, email FROM usuarios WHERE id = ?";
+    $stmtEditar = $conn->prepare($sqlEditar);
+
+    if ($stmtEditar === false) {
+        die("Erro ao preparar a query: " . $conn->error);
+    }
+
+    $stmtEditar->bind_param("i", $idEditar);
+    $stmtEditar->execute();
+
+    $resultadoEditar = $stmtEditar->get_result();
+    $usuarioEditar = $resultadoEditar->fetch_assoc();
+
+    if (!$usuarioEditar) {
+        die("Usuário não encontrado.");
+    }
+}
 ?>
 
 <!DOCTYPE html>
@@ -19,23 +128,43 @@ $resultado = $conn->query($sql);
 
     <h1>Cadastro de Usuários</h1>
 
-    <form method="POST" action="public/cadastrar.php">
+    <?php if ($usuarioEditar) { ?>
+        <form method="POST">
+            <input type="hidden" name="id" value="<?= $usuarioEditar['id'] ?>">
 
-        <label>Nome:</label>
-        <input type="text" name="nome" required>
+            <label>Nome:</label>
+            <input type="text" name="nome" value="<?= $usuarioEditar['nome'] ?>" required>
 
-        <br><br>
+            <br><br>
 
-        <label>E-mail:</label>
-        <input type="email" name="email" required>
+            <label>E-mail:</label>
+            <input type="email" name="email" value="<?= $usuarioEditar['email'] ?>" required>
 
-        <br><br>
+            <br><br>
 
-        <button type="submit" name="cadastrar">
-            Cadastrar
-        </button>
+            <button type="submit" name="editar">
+                Salvar Alterações
+            </button>
+        </form>
+    <?php } else { ?>
+        <form method="POST">
 
-    </form>
+            <label>Nome:</label>
+            <input type="text" name="nome" required>
+
+            <br><br>
+
+            <label>E-mail:</label>
+            <input type="email" name="email" required>
+
+            <br><br>
+
+            <button type="submit" name="cadastrar">
+                Cadastrar
+            </button>
+
+        </form>
+    <?php } ?>
 
     <h2>Usuários cadastrados</h2>
 
@@ -48,22 +177,35 @@ $resultado = $conn->query($sql);
             <th>Ações</th>
         </tr>
 
-        <?php 
-            while ($usuarios = $resultado->fetch_assoc()) { ?>
+        <?php while ($usuario = $resultado->fetch_assoc()) { ?>
 
             <tr>
-                <td> <?= $usuarios['id'] ?> </td>
-                <td> <?= $usuarios['nome'] ?> </td>
-                <td>  <?= $usuarios['email'] ?> </td>
-                  
-                <td> 
-                   
-                    <a href="public/excluir.php?excluir=<?= $usuarios['id'] ?>"> Excluir</a>
-                    <a href="public/editar.php?editar=<?= $usuarios['id'] ?>">| Editar</a>
 
+                <td>
+                    <?= $usuario['id'] ?>
                 </td>
+
+                <td>
+                    <?= $usuario['nome'] ?>
+                </td>
+
+                <td>
+                    <?= $usuario['email'] ?>
+                </td>
+
+                <td>
+                    <a href="index.php?excluir=<?= $usuario['id'] ?>">
+                        Excluir
+                    </a>
+                    <a href="index.php?editar=<?= $usuario['id'] ?>">
+                        Editar
+                    </a>
+                </td>
+
             </tr>
+
         <?php } ?>
+
     </table>
 
 </body>
